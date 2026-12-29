@@ -408,3 +408,88 @@ test("player directory caches daily, survives restart and retains names on upstr
   assert.equal(calls, 2);
   assert.equal(restored.players.p1.name, "Starter");
 });
+
+async function championshipSnapshot({ leg = 17, tie = false, official = false, winner = null, score = 0, partial = false } = {}) {
+  const ids = [1, 2, 3, 4];
+  const bracket = [
+    { m: 1, r: 1, t1: 1, t2: 2 },
+    { m: 2, r: 1, t1: 3, t2: 4 },
+    { m: 3, r: 2, p: 3, t1: 1, t2: 4 },
+    { m: 4, r: 2, p: 1, t1: official ? 2 : null, t2: official ? 3 : null, t1_from: { w: 1 }, t2_from: { w: 2 }, w: winner },
+  ];
+  return fetchSleeperSeason({ leagueId: id, now: new Date("2026-12-29T05:00:00Z"), strict: true, fetchImpl: async (url) => {
+    const path = url.split("/").at(-1);
+    const routes = {
+      [id]: { league_id: id, season: "2026", status: winner ? "complete" : "post_season", roster_positions: ["QB", "BN"],
+        settings: { playoff_week_start: 16, leg: 16, last_scored_leg: 15, playoff_round_type: 0 } },
+      users: [],
+      rosters: ids.map((roster_id) => ({ roster_id })),
+      nfl: { season: "2026", season_type: "regular", leg },
+      winners_bracket: bracket,
+    };
+    const rows = ids.map((roster_id) => ({
+      roster_id, matchup_id: roster_id <= 2 ? 1 : 2, points: roster_id * 10,
+    }));
+    if (path === "16") rows[3].custom_points = tie ? 30 : 0;
+    if (path === "17") {
+      rows.forEach((row) => {
+        row.matchup_id = null;
+        row.points = row.roster_id === 2 ? score : 0;
+        row.starters = [String(row.roster_id)];
+        row.starters_points = [row.points];
+      });
+      if (partial) rows.splice(2, 1);
+    }
+    return { ok: true, json: async () => routes[path] || rows };
+  } });
+}
+
+test("championship follows semifinal feeders after rollover without guessing ties or counting playoff points", async () => {
+  assert.equal((await championshipSnapshot({ leg: 16 })).championship, null);
+  assert.equal((await championshipSnapshot({ tie: true })).championship, null);
+  const snapshot = await championshipSnapshot();
+  const game = snapshot.championship;
+  assert.equal(game.week, 17);
+  assert.equal(game.status, "awaiting_scoring");
+  assert.equal(game.pendingConfirmation, true);
+  assert.deepEqual(game.entries.map((entry) => entry.rosterId), [2, 3]);
+  assert.equal(game.games[1].entries[1].score, 0);
+  assert.equal(snapshot.completedWeeks.length, 15);
+  assert.equal(currentMatchups(snapshot).status, "season_complete");
+  validateSnapshot(snapshot, id);
+  game.entries[0].rosterId = 3;
+  assert.throws(() => validateSnapshot(snapshot, id));
+});
+
+test("championship uses title-week feeds, persists scores and respects the official bracket and tiebreaker", async (t) => {
+  const { service, advance } = await setup(t, () => championshipSnapshot({ official: true, tie: true, score: 12.75 }));
+  const requests = [];
+  service.nflScoreboard = {
+    refresh: (season, week) => requests.push([season, week]),
+    dashboard: (season, week) => ({ season, week }),
+  };
+  service.playerDirectory = { players: { 2: { name: "Starting QB", nflTeam: "KC" } }, refresh() {} };
+  const app = await createApp({ service });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const dashboard = await (await fetch(`http://127.0.0.1:${server.address().port}/api/dashboard`)).json();
+  assert.deepEqual(requests, [["2026", 17]]);
+  assert.equal(dashboard.nflStatus.week, 17);
+  assert.equal(dashboard.stats.teams.find((team) => team.rosterId === 2).total, 300);
+  assert.equal(dashboard.championship.pendingConfirmation, false);
+  assert.equal(dashboard.championship.status, "provisional");
+  assert.equal(dashboard.championship.teams[0].starters[0].name, "Starting QB");
+  assert.equal(dashboard.championship.teams[0].starters[0].points, 12.75);
+  advance(60000);
+  service.fetchSeason = () => championshipSnapshot({ partial: true });
+  await service.refresh();
+  assert.equal(service.dashboard().stale, true);
+  assert.equal(service.dashboard().championship.teams[0].score, 12.75);
+  advance(60000);
+  service.fetchSeason = () => championshipSnapshot({ official: true, winner: 3 });
+  await service.refresh();
+  assert.equal(service.dashboard().championship.status, "final");
+  assert.equal(service.dashboard().championship.winnerRosterId, 3);
+  assert.equal(sleeperProjection({ pts_half_ppr: 8, pts_ppr: 10 }, "Half PPR"), 8);
+});

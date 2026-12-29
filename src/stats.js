@@ -30,6 +30,7 @@
  * @property {SeasonWeek[]} completedWeeks
  * @property {SeasonWeek|null} liveWeek
  * @property {{week:number,status:"awaiting_scoring"|"live"|"final",entries:WeekEntry[]}|null} currentWeekData
+ * @property {{week:number,status:"awaiting_scoring"|"provisional"|"final",entries:WeekEntry[],pendingConfirmation:boolean,winnerRosterId:number|null,games:Array<Object>}|null} [championship]
  * @property {string[]} warnings
  */
 

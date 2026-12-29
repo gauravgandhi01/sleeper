@@ -15,7 +15,7 @@ test("record and rivalry panels render archive results, empty selectors, sorting
   const ui = await import(`../src/ui.js?research=${Date.now()}`);
   const selections = [];
   ui.initializeUi({ onRefresh() {}, onSeasonChange: (...args) => selections.push(args) });
-  assert.deepEqual([...doc.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent), ["Scoreboard", "Live Scores", "Trends", "Stat book", "Draft Board", "Owners", "Records", "Head-to-Head"]);
+  assert.deepEqual([...doc.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent), ["Scoreboard", "Championship", "Live Scores", "Trends", "Stat book", "Draft Board", "Owners", "Records", "Head-to-Head"]);
   doc.getElementById("recordsTab").click();
   doc.getElementById("recordsTab").dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
   assert.equal(doc.activeElement.id, "headToHeadTab");
@@ -511,4 +511,49 @@ test("era switching ignores late responses and never presents all-era totals as 
   change("ten-team"); await flush();
   assert.equal(doc.querySelectorAll("#ownersContent tbody tr").length, 0);
   assert.match(doc.getElementById("ownersContent").textContent, /unavailable/);
+});
+
+test("championship compares the finalists, isolates weekly meetings and follows live and final results", async (t) => {
+  const doc = environment(t, "http://localhost/?tab=championship");
+  const ui = await import(`../src/ui.js?championship=${Date.now()}`);
+  ui.initializeUi({ onRefresh() {} });
+  ui.selectTab("championship");
+  assert.equal(doc.getElementById("championshipView").hidden, false);
+  const stats = archive.dashboard("2025").stats;
+  const [first, second] = stats.weeks[0].entries.filter((entry) => entry.matchupId === stats.weeks[0].entries[0].matchupId);
+  const teams = [first, second].map(({ team }, index) => ({
+    ...team, score: 0, projectedScore: 120 + index,
+    starters: [{ name: `Player ${index}`, playerId: String(index), slot: "QB", points: 0, projectedPoints: 120 + index }],
+  }));
+  const game = { status: "awaiting_scoring", week: 17, teams, pendingConfirmation: true, games: [] };
+  const render = () => ui.renderLiveWeek(stats, { championship: game, warnings: [] });
+  const root = doc.getElementById("championshipRegion");
+  const summary = () => root.querySelector(".final-summary").textContent;
+  render();
+  assert.match(summary(), /Awaiting Sleeper bracket/);
+  assert.equal(root.querySelector(".final-total strong").textContent, "120.00");
+  assert.equal(root.querySelectorAll(".live-starter").length, 2);
+  assert.match(root.querySelector(".final-stats").textContent, /Week 1/);
+  assert.doesNotMatch(root.textContent, /undefined/);
+  const link = new URL(root.querySelector(".final-link").href);
+  assert.equal(link.searchParams.get("ownerA"), teams[0].canonicalOwnerIds[0]);
+  game.pendingConfirmation = false;
+  game.status = "provisional";
+  teams[0].score = 18;
+  render();
+  assert.equal(summary(), `Live · ${teams[0].teamName} leads by 18.00`);
+  teams[1].score = 19;
+  render();
+  assert.equal(summary(), `Live · ${teams[1].teamName} leads by 1.00`);
+  teams[0].score = 19;
+  render();
+  assert.match(summary(), /Tied/);
+  game.status = "final";
+  game.winnerRosterId = teams[0].rosterId;
+  render();
+  assert.equal(summary(), `Final · ${teams[0].teamName} wins the championship`);
+  assert.equal(root.querySelector(".live-auto"), null);
+  ui.prepareSeason("2025", true, null);
+  assert.equal(doc.getElementById("championshipTab").hidden, true);
+  assert.equal(doc.getElementById("championshipView").hidden, true);
 });

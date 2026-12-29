@@ -22,9 +22,10 @@ function kickerProjection(stats) {
   return value ? round(value) : null;
 }
 
-export function sleeperProjection(stats) {
+export function sleeperProjection(stats, scoringLabel) {
   if (!stats || typeof stats !== "object") return null;
-  return kickerProjection(stats) ?? round(Number(stats.pts_ppr ?? stats.pts_half_ppr ?? stats.pts_std));
+  const key = scoringLabel === "Half PPR" ? "pts_half_ppr" : scoringLabel === "Standard" ? "pts_std" : "pts_ppr";
+  return kickerProjection(stats) ?? round(Number(stats[key] ?? stats.pts_ppr ?? stats.pts_half_ppr ?? stats.pts_std));
 }
 
 export class SleeperWeeklyProjections {
@@ -33,7 +34,7 @@ export class SleeperWeeklyProjections {
     this.entries = new Map();
   }
 
-  refresh(season, week) {
+  refresh(season, week, scoringLabel) {
     const key = `${season}/${week}`;
     let entry = this.entries.get(key);
     if (!entry) { entry = { lastAttempt: -Infinity, fetchedAt: null, playersById: new Map(), pending: null }; this.entries.set(key, entry); }
@@ -50,7 +51,7 @@ export class SleeperWeeklyProjections {
         const payload = await response.json();
         const playersById = new Map();
         for (const [playerId, stats] of Object.entries(payload || {})) {
-          const projectedPoints = sleeperProjection(stats);
+          const projectedPoints = sleeperProjection(stats, scoringLabel);
           if (Number.isFinite(projectedPoints)) playersById.set(String(playerId), { projectedPoints, source: "Sleeper" });
         }
         Object.assign(entry, { playersById, fetchedAt: this.now(), failed: false });

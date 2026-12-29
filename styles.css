@@ -23,8 +23,8 @@
 * { box-sizing: border-box; }
 
 /* Live matchups share the site's palette, with compact game-day controls. */
-#liveView { --live-green: #27785b; --starter-live-bg: #e0f1e7; --starter-upcoming-bg: #f2f2f4; --starter-upcoming-ink: #b8b8c0; --starter-final-bg: #e9e9ec; --starter-final-edge: #a2a2ad; letter-spacing: 0; }
-[data-theme="dark"] #liveView { --live-green: #77cda7; --starter-live-bg: #19382b; --starter-upcoming-bg: #202023; --starter-upcoming-ink: #4f4f58; --starter-final-bg: #252529; --starter-final-edge: #676773; }
+:is(#liveView, #championshipView) { --live-green: #27785b; --starter-live-bg: #e0f1e7; --starter-upcoming-bg: #f2f2f4; --starter-upcoming-ink: #b8b8c0; --starter-final-bg: #e9e9ec; --starter-final-edge: #a2a2ad; letter-spacing: 0; }
+[data-theme="dark"] :is(#liveView, #championshipView) { --live-green: #77cda7; --starter-live-bg: #19382b; --starter-upcoming-bg: #202023; --starter-upcoming-ink: #4f4f58; --starter-final-bg: #252529; --starter-final-edge: #676773; }
 .live-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; padding: 26px 0 22px; border-bottom: 1px solid var(--line); }
 .live-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; }
 .live-heading h2 { margin: 0; font-size: 1.6rem; }
@@ -1055,4 +1055,142 @@ h2 { max-width: 640px; font-size: clamp(1.45rem, 3vw, 2.35rem); }
   .owner-season-timeline { justify-content: flex-start; }
   .rivalry-controls { grid-template-columns: 1fr; gap: 10px; }
   .rivalry-versus { min-height: auto; justify-content: start; }
+}
+
+/* Championship */
+#championshipTab::before {
+  content: "";
+  display: inline-block;
+  vertical-align: -.32em;
+  width: 1.45em;
+  height: 1.45em;
+  margin-right: .35em;
+  background: url("./public/trophy.svg") center / contain no-repeat;
+}
+#championshipRegion { margin-top: 20px; font-variant-numeric: tabular-nums; }
+.final-board {
+  border-radius: var(--radius);
+  background: #141b33 url("./public/stadium.svg") center / 100% 100% no-repeat;
+  color: #fff;
+  text-align: center;
+  padding: 23px 12px 20px;
+  overflow-wrap: anywhere;
+}
+.final-week {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  font-size: .73rem;
+  font-weight: 850;
+  letter-spacing: .2em;
+  text-transform: uppercase;
+  color: #ffdc82;
+}
+.final-week::before, .final-week::after { content: ""; width: 58px; height: 1px; background: #ffdc827a; }
+.final-board h1 { margin: 6px auto 0; font-size: clamp(1.55rem, 2.6vw, 2.35rem); }
+.final-field {
+  display: grid;
+  grid-template-columns: 1fr 16% 1fr;
+  align-items: center;
+  max-width: 1060px;
+  margin: 20px auto;
+}
+.final-trophy { width: 88%; justify-self: center; filter: drop-shadow(0 4px 18px #ffb53530); }
+.final-side { display: flex; align-items: center; justify-content: space-around; gap: 10px; min-width: 0; }
+.final-side:last-child { flex-direction: row-reverse; }
+.final-identity { width: 52%; }
+.final-identity .team-avatar {
+  width: clamp(72px, 7vw, 100px);
+  height: auto;
+  aspect-ratio: 1;
+  margin: 0 auto 8px;
+  border-radius: 50%;
+  border: 3px solid #f7f8ff;
+  box-shadow: 0 0 0 4px #ffffff22;
+}
+.final-identity strong { display: block; font-size: clamp(1.1rem, 1.8vw, 1.65rem); line-height: 1.2; letter-spacing: -.03em; }
+.final-identity > span:last-child, .final-total small { color: #c1cde9; font-size: .88rem; font-weight: 550; }
+.final-total { display: grid; gap: 6px; }
+.final-total strong { white-space: nowrap; font-size: clamp(2.2rem, 4.4vw, 4rem); font-weight: 800; line-height: 1; letter-spacing: -.06em; }
+.final-winner { color: #ffdc82; }
+.final-total span { color: #ccd7f0; font-size: .72rem; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; }
+.final-summary { color: #fbe4ab; font-size: .84rem; font-weight: 600; }
+.final-body { display: grid; grid-template-columns: minmax(0, 2fr) minmax(335px, 1fr); margin-top: 20px; gap: 20px; align-items: start; }
+.final-body h2 { font-size: 1.32rem; letter-spacing: -.035em; }
+.final-detail { display: grid; gap: 20px; }
+.final-detail .panel { padding: 22px 24px; }
+.final-detail h3 { margin: 18px 0 4px; font-size: .96rem; }
+.final-stat, .final-round { display: grid; align-items: center; gap: 8px; font-size: .87rem; padding: 8px 0; }
+.final-stat { grid-template-columns: 1fr auto 1fr; text-align: center; }
+.final-stat + .final-stat { border-top: 1px solid var(--line); }
+.final-stat strong:first-child { text-align: left; }
+.final-stat strong:last-child { text-align: right; }
+.final-stat span, .final-round span:first-child { color: var(--muted); font-size: .8rem; }
+.final-labels { padding-top: 18px; color: var(--muted); }
+.left-won strong:first-child, .right-won strong:last-child { color: var(--live-green); }
+.final-link { display: inline-block; margin-top: 10px; font-size: .8rem; font-weight: 650; color: var(--ink); text-underline-offset: 3px; }
+.final-path h3 { display: flex; align-items: center; gap: 10px; }
+.final-path .team-avatar { width: 30px; height: 30px; border-radius: 50%; }
+.final-round { grid-template-columns: 34px 1fr auto; padding-block: 5px; }
+.final-lineups { overflow: hidden; }
+.final-lineups header { display: flex; align-items: center; justify-content: space-between; padding: 20px 24px; gap: 8px; }
+.final-lineups .live-roster-labels { background: var(--subtle); font-size: .82rem; font-weight: 750; }
+.final-lineups .live-starter-row { grid-template-columns: minmax(0, 1fr) 46px minmax(0, 1fr); }
+.final-lineups .live-starter-row:last-child { border: 0; }
+.final-lineups .live-starter { padding: 14px 20px; }
+.final-lineups .live-starter:last-child { flex-direction: row-reverse; text-align: right; }
+.final-lineups .live-starter:last-child .live-player-name { justify-content: end; }
+.final-lineups .live-starter:last-child .live-player-score-stack { justify-items: start; }
+.final-lineups .live-starter[data-game-state="scheduled"] { background: transparent; box-shadow: none; }
+.final-lineups .live-starter[data-game-state="scheduled"] .live-player-name { color: var(--ink); }
+.final-lineups .live-player-name { font-size: .94rem; }
+.final-lineups .live-player-status { opacity: 1; font-size: .75rem; margin-top: 6px; }
+.final-lineups .live-player-projected { font-size: .75rem; color: var(--muted); }
+.final-lineups[data-status="awaiting_scoring"] .live-player-score-stack:has(.live-player-projected) .live-player-points,
+.final-lineups[data-status="final"] .live-player-projected { display: none; }
+.final-lineups[data-status="awaiting_scoring"] .live-player-projected { font-size: .92rem; color: var(--ink); }
+.final-lineups .live-player-projected::before { content: "Proj. "; font-weight: 500; font-size: .68rem; color: var(--muted); }
+.final-source { text-align: center; padding: 10px; color: var(--muted); font-size: .75rem; border-top: 1px solid var(--line); }
+.final-lineups .live-slot { font-weight: 800; font-size: .72rem; }
+.final-lineups .section-note { margin: 0 24px 24px; }
+@media (min-width: 901px) and (max-width: 1210px) {
+  .season-control { flex-shrink: 1; }
+  .season-buttons { max-width: 100%; }
+  .header-actions, .brand { flex-shrink: 0; }
+}
+@media (min-width: 761px) and (max-width: 1190px) {
+  .section-tab { padding-inline: 10px; font-size: .9rem; }
+}
+@media (max-width: 1050px) {
+  .final-body { grid-template-columns: minmax(0, 1fr); }
+  .final-detail { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+@media (max-width: 760px) {
+  #championshipRegion { margin-top: 12px; }
+  .final-board { padding: 18px 8px 14px; background-size: max(100%, 620px) 100%; }
+  .final-board h1 { font-size: clamp(1.15rem, 5.4vw, 1.55rem); }
+  .final-week { font-size: .64rem; }
+  .final-field { grid-template-columns: minmax(0, 1fr) 21% minmax(0, 1fr); margin: 18px auto 12px; }
+  .final-side, .final-side:last-child { flex-direction: column; }
+  .final-identity { width: 100%; }
+  .final-identity strong { font-size: clamp(.91rem, 3.7vw, 1.2rem); }
+  .final-identity > span:last-child, .final-total small { font-size: .73rem; }
+  .final-identity .team-avatar { width: 62px; border-width: 2px; }
+  .final-total { gap: 3px; }
+  .final-total strong { white-space: nowrap; font-size: clamp(1.65rem, 7vw, 2.5rem); }
+  .final-total span { font-size: .61rem; }
+  .final-summary { font-size: .72rem; padding-inline: 8px; text-wrap: balance; }
+  .final-trophy { width: 100%; }
+  .final-body, .final-detail { gap: 12px; margin-top: 12px; }
+  .final-detail { grid-template-columns: minmax(0, 1fr); margin: 0; }
+  .final-lineups header { padding: 16px 12px; }
+  .final-body h2 { font-size: 1.1rem; }
+  .final-lineups .live-starter { padding: 10px 8px; }
+  .final-lineups .live-starter-row { grid-template-columns: minmax(0, 1fr) 32px minmax(0, 1fr); }
+  .final-lineups[data-status="awaiting_scoring"] .live-player-projected { font-size: .8rem; }
+  .final-lineups .live-player-score-stack { display: flex; align-items: center; gap: 7px; }
+  .final-lineups .live-player-name { font-size: .8rem; }
+  .final-lineups .live-player-status { font-size: .65rem; }
+  .final-lineups .live-slot { font-size: .58rem; }
 }

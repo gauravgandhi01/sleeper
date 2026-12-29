@@ -202,8 +202,58 @@ function resolveLastCompletedWeek(league, state, startWeek, regularSeasonEnd, no
   ));
 }
 
+// The bracket's match numbers are not weekly matchup IDs. Follow the first-place
+// game and its feeder games, joining weekly scores by roster ID instead.
+async function fetchChampionship({ leagueUrl, fetchImpl, league, state, now, playoffWeekStart, rosterIds }) {
+  const bracket = await fetchJson(`${leagueUrl}/winners_bracket`, fetchImpl);
+  const final = bracket?.find((game) => game.p === 1);
+  if (!final || !Number.isInteger(final.r) || final.r < 1) return null;
+  const week = playoffWeekStart + final.r - 1;
+  if (week > 18) return null;
+
+  // NFL state can roll over before Sleeper fills in the league bracket.
+  const rolledOver = String(state.season) === String(league.season) && state.season_type === "regular" && state.leg >= week;
+  const completed = resolveLastCompletedWeek(league, state, playoffWeekStart, week, now);
+  if ((!final.t1 || !final.t2) && !rolledOver && completed < week - 1) return null;
+
+  const rounds = await Promise.all(Array.from({ length: final.r }, async (_, index) => {
+    const number = playoffWeekStart + index;
+    const data = await fetchJson(`${leagueUrl}/matchups/${number}`, fetchImpl);
+    if (!Array.isArray(data)) throw new SleeperApiError("Invalid playoff scores.");
+    return data;
+  }));
+  const games = bracket.filter((game) => game.r < final.r && !game.p).map((game) => {
+    const data = rounds[game.r - 1];
+    const entries = [game.t1, game.t2].map((id) => ({
+      rosterId: id, score: scoreForEntry(data.find((row) => row.roster_id === id) || {}),
+    }));
+    return { match: game.m, week: playoffWeekStart + game.r - 1, entries, winner: game.w };
+  });
+  let pendingConfirmation = false;
+  const ids = ["t1", "t2"].map((slot) => {
+    if (final[slot]) return final[slot];
+    const semi = games.find((game) => game.match === final[`${slot}_from`]?.w && game.week === week - 1);
+    if (!semi) return null;
+    if (semi.winner) return semi.winner;
+    const [a, b] = semi.entries;
+    if (!Number.isFinite(a.score) || !Number.isFinite(b.score) || a.score === b.score) return null;
+    const rows = rounds.at(-2).filter((row) => row.roster_id === a.rosterId || row.roster_id === b.rosterId);
+    if (rows.length !== 2 || rows[0].matchup_id == null || rows[0].matchup_id !== rows[1].matchup_id) return null;
+    pendingConfirmation = true;
+    return a.score > b.score ? a.rosterId : b.rosterId;
+  });
+  if (ids[0] === ids[1] || !ids.every((id) => rosterIds.has(id))) return null;
+  const rows = ids.map((id) => rounds.at(-1).find((row) => row.roster_id === id));
+  if (rows.some((row) => !row || scoreForEntry(row) == null)) throw new SleeperApiError("Incomplete championship scores.");
+  if (pendingConfirmation && rows[0].matchup_id !== rows[1].matchup_id) return null;
+  const winnerRosterId = ids.includes(final.w) ? final.w : null;
+  const finished = winnerRosterId || league.status === "complete" || completed >= week;
+  const status = finished ? "final" : hasLiveScoring(rows) ? "provisional" : "awaiting_scoring";
+  return { ...normalizeWeek(week, rows, status), pendingConfirmation, winnerRosterId, games };
+}
+
 /**
- * Fetch and normalize a single Sleeper regular season.
+ * Fetch and normalize a single Sleeper regular season and optional title game.
  * Sleeper IDs remain strings because they exceed JavaScript's safe integer range.
  *
  * @param {{leagueId:string, fetchImpl?:Function, now?:Date, strict?:boolean}} input
@@ -301,6 +351,14 @@ export async function fetchSleeperSeason({
   });
 
   const teams = normalizeTeams(users, rosters, warnings);
+  let championship = null;
+  if (playoffWeekStart && currentWeek >= playoffWeekStart && !league.settings.playoff_round_type) {
+    try {
+      championship = await fetchChampionship({ leagueUrl, fetchImpl, league, state, now, playoffWeekStart, rosterIds });
+    } catch {
+      warnings.push("Sleeper championship data is temporarily unavailable.");
+    }
+  }
   const seasonStart = state.season_start_date ? new Date(`${state.season_start_date}T00:00:00`) : null;
   const beforeSeasonStart = seasonStart && !Number.isNaN(seasonStart.valueOf())
     ? now.valueOf() < seasonStart.valueOf()
@@ -330,6 +388,7 @@ export async function fetchSleeperSeason({
     completedWeeks,
     liveWeek,
     currentWeekData,
+    championship,
     warnings,
   };
 }

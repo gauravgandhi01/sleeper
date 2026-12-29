@@ -83,6 +83,24 @@ function activeProjectionStatus(espnStatus, sleeperStatus) {
   return projectionStatus(espnStatus) || projectionStatus(sleeperStatus);
 }
 
+function matchupSide(entry, team, startingSlots, players, projections, nflStatus, weeklyStats, fallbackProjections) {
+  const starters = Array.isArray(entry.starters) ? entry.starters.map((starter, index) => ({
+    ...starter,
+    slot: startingSlots?.[index] || "—",
+    name: starter.playerId === null ? "Empty slot" : players[starter.playerId]?.name || `Player ${starter.playerId}`,
+    position: players[starter.playerId]?.position || null,
+    nflTeam: nflTeam(players[starter.playerId]?.nflTeam || (startingSlots?.[index] === "DEF" ? starter.playerId : null)) || null,
+  })).map((starter) => ({ ...starter, projectedPoints: projectionForStarter(starter, projections, fallbackProjections), statLine: sleeperStatLineForStarter(starter, weeklyStats) || statLineForStarter(starter, projections) })) : null;
+  const side = { ...team, score: entry.score, starters };
+  side.projectedScore = projectedScoreForTeam(side, projections, nflStatus, fallbackProjections);
+  return side;
+}
+
+export function scoringWeek(snapshot) {
+  const { currentWeek, regularSeasonEnd } = snapshot.metadata;
+  return currentWeek <= regularSeasonEnd ? currentWeek : snapshot.championship?.week;
+}
+
 export function currentMatchups(snapshot, players = {}, projections = null, nflStatus = null, weeklyStats = null, fallbackProjections = null) {
   const { currentWeek, regularSeasonEnd } = snapshot.metadata;
   if (currentWeek > regularSeasonEnd) return { week: null, status: "season_complete", matchups: [], unpairedTeams: [] };
@@ -113,15 +131,8 @@ export function currentMatchups(snapshot, players = {}, projections = null, nflS
   const groups = new Map();
   const unpairedTeams = [];
   for (const entry of week.entries) {
-    const starters = Array.isArray(entry.starters) ? entry.starters.map((starter, index) => ({
-      ...starter,
-      slot: snapshot.metadata.startingSlots?.[index] || "—",
-      name: starter.playerId === null ? "Empty slot" : players[starter.playerId]?.name || `Player ${starter.playerId}`,
-      position: players[starter.playerId]?.position || null,
-      nflTeam: nflTeam(players[starter.playerId]?.nflTeam || (snapshot.metadata.startingSlots?.[index] === "DEF" ? starter.playerId : null)) || null,
-    })).map((starter) => ({ ...starter, projectedPoints: projectionForStarter(starter, projections, fallbackProjections), statLine: sleeperStatLineForStarter(starter, weeklyStats) || statLineForStarter(starter, projections) })) : null;
-    const side = { ...teams.get(entry.rosterId), record: records.get(entry.rosterId) || { wins: 0, losses: 0, ties: 0 }, score: entry.score, starters };
-    side.projectedScore = projectedScoreForTeam(side, projections, nflStatus, fallbackProjections);
+    const side = matchupSide(entry, teams.get(entry.rosterId), snapshot.metadata.startingSlots, players, projections, nflStatus, weeklyStats, fallbackProjections);
+    side.record = records.get(entry.rosterId) || { wins: 0, losses: 0, ties: 0 };
     if (entry.matchupId == null) unpairedTeams.push(side);
     else groups.set(entry.matchupId, [...(groups.get(entry.matchupId) || []), side]);
   }
@@ -154,6 +165,10 @@ export class DashboardService {
     const start = this.now();
     try {
       const snapshot = await this.fetchSeason({ leagueId: this.leagueId, now: new Date(start), strict: true });
+      const previous = this.saved?.snapshot;
+      if (previous?.championship && previous.metadata.season === snapshot.metadata.season && !snapshot.championship) {
+        throw new Error("Championship unavailable, retaining saved matchup.");
+      }
       this.saved = await this.store.save(snapshot, new Date(this.now()).toISOString());
       await Promise.all([this.playerDirectory?.refresh(), this.draftBoard?.refresh(snapshot.metadata.draftId)]);
       this.failure = null;
@@ -171,12 +186,26 @@ export class DashboardService {
     const warnings = [...snapshot.warnings];
     if (this.failure) warnings.push(this.failure);
     else if (stale) warnings.push("League data has not been updated in over 20 minutes.");
-    const { season, currentWeek, regularSeasonEnd } = snapshot.metadata;
-    const nflStatus = currentWeek <= regularSeasonEnd ? this.nflScoreboard?.dashboard(season, currentWeek) || null : null;
-    const espnFantasyStatus = currentWeek <= regularSeasonEnd ? this.espnFantasy?.dashboard(season, currentWeek) || null : null;
-    const sleeperStatsStatus = currentWeek <= regularSeasonEnd ? this.sleeperStats?.dashboard(season, currentWeek) || null : null;
-    const sleeperProjectionStatus = currentWeek <= regularSeasonEnd ? this.sleeperProjections?.dashboard(season, currentWeek) || null : null;
+    const { season, startingSlots } = snapshot.metadata;
+    const week = scoringWeek(snapshot);
+    const nflStatus = week ? this.nflScoreboard?.dashboard(season, week) || null : null;
+    const espnFantasyStatus = week ? this.espnFantasy?.dashboard(season, week) || null : null;
+    const sleeperStatsStatus = week ? this.sleeperStats?.dashboard(season, week) || null : null;
+    const sleeperProjectionStatus = week ? this.sleeperProjections?.dashboard(season, week) || null : null;
     const useSleeperProjectionFallback = !espnFantasyStatus || espnFantasyStatus.stale || espnFantasyStatus.unavailable;
-    return { schemaVersion: 1, stats: calculateStats(snapshot), nflStatus, espnFantasyStatus: projectionStatus(espnFantasyStatus), projectionStatus: activeProjectionStatus(espnFantasyStatus, sleeperProjectionStatus), draftBoard: this.draftBoard?.dashboard(snapshot.metadata.draftId, snapshot.teams) || null, currentWeekMatchups: currentMatchups(snapshot, this.playerDirectory?.players, espnFantasyStatus, nflStatus, sleeperStatsStatus, useSleeperProjectionFallback ? sleeperProjectionStatus : null), lastSuccessfulFetchAt, stale, warnings };
+    const feeds = [this.playerDirectory?.players || {}, espnFantasyStatus, nflStatus, sleeperStatsStatus, useSleeperProjectionFallback ? sleeperProjectionStatus : null];
+    let championship = null;
+    if (snapshot.championship) {
+      const { entries, ...game } = snapshot.championship;
+      const teams = entries.map((entry) => matchupSide(entry, snapshot.teams.find((team) => team.rosterId === entry.rosterId), startingSlots, ...feeds));
+      championship = { ...game, teams };
+    }
+    return {
+      schemaVersion: 1, stats: calculateStats(snapshot), nflStatus, championship,
+      espnFantasyStatus: projectionStatus(espnFantasyStatus),
+      projectionStatus: activeProjectionStatus(espnFantasyStatus, sleeperProjectionStatus),
+      draftBoard: this.draftBoard?.dashboard(snapshot.metadata.draftId, snapshot.teams) || null,
+      currentWeekMatchups: currentMatchups(snapshot, ...feeds), lastSuccessfulFetchAt, stale, warnings,
+    };
   }
 }

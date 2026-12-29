@@ -1,4 +1,5 @@
 import { OWNER_ICONS, OWNER_ICON_VERSIONS } from "./owner-icons.js";
+import { renderChampionship } from "./championship.js";
 import { renderLiveScores, setLiveBusy } from "./live.js";
 
 const COLORS = [
@@ -516,6 +517,10 @@ function renderHeader(stats, context) {
   }
 
   byId("dataStatus").classList.toggle("is-stale", Boolean(context.isStale));
+  if (context.championship) {
+    byId("statusTitle").textContent = `Week ${context.championship.week} · Championship`;
+    byId("statusDetail").textContent = `Updated ${dateTime(context.cachedAt)}`;
+  }
   if (context.source === "espn") {
     byId("statusTitle").textContent = "ESPN archive";
     byId("statusDetail").textContent = `${metadata.season} · ${completed} finalized weeks`;
@@ -545,6 +550,7 @@ export function renderLiveWeek(stats, context) {
   renderHeader(stats, context);
   renderNotice(stats, context);
   renderLiveScores(stats, context, makeAvatar, refreshHandler);
+  renderChampionship(stats, context, makeAvatar);
 }
 
 function renderTrendControls(stats) {
@@ -1027,10 +1033,11 @@ function activateTab(activeTab, notify = true) {
     tab.tabIndex = active ? 0 : -1;
     byId(tab.dataset.view).hidden = !active;
   });
+  document.title = activeTab.id === "championshipTab" ? "TrueWatch · Championship" : "TrueWatch · League statistics";
   if (notify) tabHandler(Object.keys(TAB_IDS).find((key) => TAB_IDS[key] === activeTab.id));
 }
 
-const TAB_IDS = { scoreboard: "overviewTab", live: "liveTab", trends: "weeklyTab", statbook: "statbookTab", owners: "ownersTab", records: "recordsTab", "head-to-head": "headToHeadTab", draft: "draftTab" };
+const TAB_IDS = { scoreboard: "overviewTab", championship: "championshipTab", live: "liveTab", trends: "weeklyTab", statbook: "statbookTab", owners: "ownersTab", records: "recordsTab", "head-to-head": "headToHeadTab", draft: "draftTab" };
 export function selectTab(name) {
   const tab = byId(TAB_IDS[name] || "overviewTab");
   activateTab(tab.hidden ? byId("overviewTab") : tab, false);
@@ -1113,6 +1120,7 @@ export function renderLoading() {
   byId("draftSummary").replaceChildren();
   byId("draftBoard").replaceChildren(el("p", "section-note", "Loading draft…"));
   byId("liveWeekRegion").replaceChildren(el("p", "section-note", "Loading matchups…"));
+  byId("championshipRegion").replaceChildren(el("p", "section-note", "Loading championship…"));
   byId("matrixControls").replaceChildren();
   byId("matrixTable").replaceChildren(emptyState("Loading weekly scores", "Loading selected season.", "↻"));
 }
@@ -1122,6 +1130,7 @@ export function renderError(error) {
   byId("statbookTable").replaceChildren(emptyState("Season unavailable", "Choose another season or retry."));
   renderDraftBoard(null);
   byId("liveWeekRegion").replaceChildren(emptyState("Matchups unavailable", "Use Refresh to try again."));
+  byId("championshipRegion").replaceChildren(emptyState("Championship unavailable", "Use Refresh to try again."));
   byId("noticeRegion").replaceChildren();
   byId("statusTitle").textContent = "Season unavailable";
   byId("statusDetail").textContent = "No saved league data is available";
@@ -1187,7 +1196,7 @@ export function prepareSeason(year, archived, ownerId, notify = true) {
   highlightedOwner = ownerId;
   byId("refreshButton").hidden = archived;
   const active = document.querySelector('[role="tab"][aria-selected="true"]');
-  for (const id of ["liveTab", "draftTab"]) byId(id).hidden = archived;
+  for (const id of ["liveTab", "championshipTab", "draftTab"]) byId(id).hidden = archived;
   if (ownerId || active?.hidden) activateTab(byId("overviewTab"), notify);
   byId("noticeRegion").replaceChildren();
 }

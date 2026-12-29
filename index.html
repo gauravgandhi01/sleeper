@@ -63,6 +63,7 @@
 
     <nav class="section-tabs" role="tablist" aria-label="Dashboard sections">
       <button class="section-tab active" id="overviewTab" type="button" role="tab" aria-selected="true" aria-controls="overviewView" data-view="overviewView">Scoreboard</button>
+      <button class="section-tab" id="championshipTab" type="button" role="tab" aria-selected="false" aria-controls="championshipView" data-view="championshipView" tabindex="-1">Championship</button>
       <button class="section-tab" id="liveTab" type="button" role="tab" aria-selected="false" aria-controls="liveView" data-view="liveView" tabindex="-1">Live Scores</button>
       <button class="section-tab" id="weeklyTab" type="button" role="tab" aria-selected="false" aria-controls="weeklyView" data-view="weeklyView">Trends</button>
       <button class="section-tab" id="statbookTab" type="button" role="tab" aria-selected="false" aria-controls="statbookView" data-view="statbookView">Stat book</button>
@@ -154,6 +155,9 @@
         <p id="headToHeadStatus" class="section-note" role="status"></p>
         <div id="headToHeadContent"></div>
       </section>
+    </section>
+    <section id="championshipView" class="dashboard-view" role="tabpanel" aria-labelledby="championshipTab" hidden>
+      <div id="championshipRegion"></div>
     </section>
     <section id="liveView" class="dashboard-view" role="tabpanel" aria-labelledby="liveTab" hidden>
       <div id="liveWeekRegion"></div>

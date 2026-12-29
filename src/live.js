@@ -135,7 +135,11 @@ export function updateLiveRoute() { if (latest) draw(); }
 export function updateLiveHealth(failed = false) {
   if (!latest) return;
   if (failed) latest.context.isStale = true;
-  if (failed || statusFresh(latest.context.nflStatus) !== lastFresh) draw();
+  if (failed || statusFresh(latest.context.nflStatus) !== lastFresh) {
+    draw();
+    return true;
+  }
+  return false;
 }
 
 function navigate(matchupId, week, replace = false) {
@@ -399,10 +403,15 @@ function renderDetail(root, matchup, current, context, makeAvatar) {
   });
   summary.append(node("p", "live-detail-margin", marginLabel(matchup, current.status, context.nflStatus)));
   exportWrap.append(summary);
+  renderStarters(exportWrap, matchup, context.nflStatus);
+  root.append(exportWrap);
+}
+
+export function renderStarters(root, matchup, nflStatus) {
   const roster = node("div", "live-roster");
   roster.setAttribute("role", "table"); roster.setAttribute("aria-label", "Starting lineup comparison");
   const [a, b] = matchup.teams.map((team) => team.starters || []);
-  if (!a.length && !b.length) exportWrap.append(node("p", "section-note", "Starter details unavailable"));
+  if (!a.length && !b.length) root.append(node("p", "section-note", "Starter details unavailable"));
   else {
     const labels = node("div", "live-starter-row live-roster-labels"); labels.setAttribute("role", "row");
     for (const text of [matchup.teams[0].teamName, "Slot", matchup.teams[1].teamName]) {
@@ -411,15 +420,26 @@ function renderDetail(root, matchup, current, context, makeAvatar) {
     roster.append(labels);
     for (let i = 0; i < Math.max(a.length, b.length); i++) {
       const row = node("div", "live-starter-row"); row.setAttribute("role", "row");
-      const left = starterCell(a[i], context.nflStatus);
-      const right = starterCell(b[i], context.nflStatus);
+      const left = starterCell(a[i], nflStatus);
+      const right = starterCell(b[i], nflStatus);
       const slot = node("span", "live-slot", a[i]?.slot || b[i]?.slot || "\u2014");
       for (const cell of [left, slot, right]) cell.setAttribute("role", "cell");
       row.append(left, slot, right); roster.append(row);
     }
-    exportWrap.append(roster);
+    root.append(roster);
   }
-  root.append(exportWrap);
+}
+
+export function autoSwitch(id) {
+  const label = node("label", "live-auto", "Auto-refresh");
+  const input = node("input"); input.type = "checkbox"; input.id = id; input.checked = auto; input.setAttribute("role", "switch");
+  input.addEventListener("change", () => {
+    auto = input.checked;
+    document.querySelectorAll(".live-auto input").forEach((toggle) => { toggle.checked = auto; });
+    window.dispatchEvent(new window.Event("live-auto-change"));
+  });
+  label.append(input);
+  return label;
 }
 
 function draw() {
@@ -441,14 +461,16 @@ function draw() {
   freshness.append(node("span", "", `NFL ${time(nfl?.fetchedAt)}${!statusFresh(nfl) ? " \u00b7 Stale" : nfl?.failed ? " \u00b7 Saved" : ""}`));
   const projections = context.projectionStatus || context.espnFantasyStatus;
   if (projections) freshness.append(node("span", "", projections.unavailable && !projections.fetchedAt ? "Proj Off" : `Proj ${projections.source ? `${projections.source} ` : ""}${projections.fetchedAt ? time(projections.fetchedAt) : "Unavailable"}${projections.stale ? " \u00b7 Stale" : projections.failed ? " \u00b7 Saved" : ""}`));
-  const label = node("label", "live-auto", "Auto-refresh");
-  const input = node("input"); input.type = "checkbox"; input.id = "liveAuto"; input.checked = auto; input.setAttribute("role", "switch");
-  input.addEventListener("change", () => { auto = input.checked; window.dispatchEvent(new window.Event("live-auto-change")); });
-  label.append(input);
+  const label = autoSwitch("liveAuto");
   const refresh = iconButton("RefreshCw", "Refresh scores", () => onRefresh(), "liveRefresh"); refresh.disabled = busy;
   actions.append(freshness, label, refresh); header.append(actions); root.append(header);
   if (!current?.matchups?.length) {
     root.append(node("p", "live-empty", current?.status === "season_complete" ? "Regular season complete" : "Matchups unavailable"));
+    if (context.championship) {
+      const link = node("a", "season-link", `View Week ${context.championship.week} championship →`);
+      link.href = "?tab=championship";
+      root.append(link);
+    }
     return;
   }
   const params = new URL(window.location.href).searchParams;

@@ -16,7 +16,6 @@ let rivalry = readRivalry();
 let recordsVersion = 0;
 let rivalryVersion = 0;
 let lastLiveAttempt = -Infinity;
-let liveStatus = null;
 let dashboardPending = 0;
 let latestDashboard = null;
 let dashboardNeedsRender = false;
@@ -90,8 +89,7 @@ async function requestDashboard(refresh = false, background = false) {
     const payload = await json(refresh ? "/api/refresh" : `/api/dashboard${year ? `?season=${encodeURIComponent(year)}` : ""}`, { method: refresh ? "POST" : "GET" });
     if (version !== requestVersion) return;
     if (payload.schemaVersion !== 1 || !payload.stats) throw new Error("Unexpected dashboard response.");
-    liveStatus = payload.currentWeekMatchups?.status;
-    const context = { isStale: payload.stale, cachedAt: payload.lastSuccessfulFetchAt, warnings: payload.warnings, currentWeekMatchups: payload.currentWeekMatchups, nflStatus: payload.nflStatus, espnFantasyStatus: payload.espnFantasyStatus, projectionStatus: payload.projectionStatus, draftBoard: payload.draftBoard, source: payload.source, recap: payload.recap, provenance: payload.provenance };
+    const context = { isStale: payload.stale, cachedAt: payload.lastSuccessfulFetchAt, warnings: payload.warnings, currentWeekMatchups: payload.currentWeekMatchups, championship: payload.championship, nflStatus: payload.nflStatus, espnFantasyStatus: payload.espnFantasyStatus, projectionStatus: payload.projectionStatus, draftBoard: payload.draftBoard, source: payload.source, recap: payload.recap, provenance: payload.provenance };
     latestDashboard = { stats: payload.stats, context };
     dashboardNeedsRender = background && hasData && displayedSeason === year;
     if (dashboardNeedsRender) renderLiveWeek(payload.stats, context);
@@ -111,7 +109,7 @@ async function requestDashboard(refresh = false, background = false) {
 }
 
 async function selectSeason(year, ownerId = null, updateUrl = true) {
-  if (year !== selectedSeason) { liveStatus = null; lastLiveAttempt = -Infinity; }
+  if (year !== selectedSeason) { lastLiveAttempt = -Infinity; }
   selectedSeason = year;
   const url = new URL(location.href);
   if (updateUrl) { url.searchParams.delete("matchup"); url.searchParams.delete("week"); }
@@ -128,19 +126,26 @@ async function selectSeason(year, ownerId = null, updateUrl = true) {
   if (year === selectedSeason && year === catalog?.currentSeason) void requestDashboard(true);
 }
 
+function isScoreView() {
+  return activeTab === "live" || activeTab === "championship";
+}
+
 function refreshLiveWhenDue() {
-  if (activeTab === "live") updateLiveHealth();
-  if (shouldRefreshLive({ auto: liveAutoEnabled(), visible: document.visibilityState !== "hidden", online: navigator.onLine !== false, active: activeTab === "live" && !document.getElementById("liveView").hidden, currentSeason: selectedSeason === catalog?.currentSeason, status: liveStatus, pending: dashboardPending > 0, lastAttempt: lastLiveAttempt })) void requestDashboard(true, true);
+  if (!isScoreView() || !latestDashboard || displayedSeason !== selectedSeason) return;
+  const { stats, context } = latestDashboard;
+  if (updateLiveHealth() && activeTab === "championship") renderLiveWeek(stats, context);
+  const status = activeTab === "championship" ? context.championship?.status : context.currentWeekMatchups?.status;
+  if (shouldRefreshLive({ auto: liveAutoEnabled(), visible: document.visibilityState !== "hidden", online: navigator.onLine !== false, active: !document.getElementById(`${activeTab}View`).hidden, currentSeason: selectedSeason === catalog?.currentSeason, status, pending: dashboardPending > 0, lastAttempt: lastLiveAttempt })) void requestDashboard(true, true);
 }
 
 function renderLatestDashboard() {
-  if (dashboardNeedsRender && latestDashboard && displayedSeason === selectedSeason && activeTab !== "live") {
+  if (dashboardNeedsRender && latestDashboard && displayedSeason === selectedSeason && !isScoreView()) {
     renderDashboard(latestDashboard.stats, latestDashboard.context);
     dashboardNeedsRender = false;
   }
 }
 
-initializeUi({ onRefresh: () => requestDashboard(true, activeTab === "live"), onSeasonChange: selectSeason,
+initializeUi({ onRefresh: () => requestDashboard(true, isScoreView()), onSeasonChange: selectSeason,
   onTabChange: (tab) => { activeTab = tab; updateViewUrl(); renderLatestDashboard(); loadActiveResearch(); refreshLiveWhenDue(); },
   onRecordsEraChange: (era) => { recordsEra = era; updateViewUrl(); void loadRecords(); },
   onRivalryChange: (selection) => { rivalry = selection; updateViewUrl(); void loadRivalry(); },

@@ -64,20 +64,29 @@ First deployment acceptance:
 ## Data flow and API
 
 Startup and a 15-minute timer fetch the full regular season. Browser load,
-opening Live Scores, and Refresh can also request a refresh. All callers share
-one in-flight fetch and a 60-second cooldown, even after failures. Live Scores
-auto-refreshes every 60 seconds while visible, online, on the current season,
+opening Live Scores or Championship, and Refresh can also request a refresh. All callers share
+one in-flight fetch and a 60-second cooldown, even after failures. Both score pages
+auto-refresh every 60 seconds while visible, online, on the current season,
 and not finalized. The switch disables automatic requests; Refresh remains
 available. Background live updates do not reload owner/research data. Sleeper's
 own update cadence limits freshness.
 
 GET `/api/dashboard` reads saved data (initializing if necessary).
 POST `/api/refresh` refreshes subject to the shared cooldown. Both return:
-`{schemaVersion:1, stats, currentWeekMatchups, nflStatus, lastSuccessfulFetchAt, stale, warnings}`.
+`{schemaVersion:1, stats, currentWeekMatchups, championship, nflStatus, lastSuccessfulFetchAt, stale, warnings}`.
 Responses are not cached by the browser. Saved data returns 200 even during an
 outage; no usable snapshot returns 503. Data is stale after a failed refresh or
 20 minutes without success. `/healthz` checks storage separately from upstream
 data availability, so Sleeper outages do not cause restart loops.
+
+The current-season Championship page (`/?tab=championship`) follows the first-place
+game in Sleeper's winners bracket. For this league's single-week rounds, the
+playoff start and round determine the NFL week. If the NFL week rolls over
+before Sleeper fills in the finalists, the page labels the pairing based on
+semifinal scores as provisional. A tied semifinal needs an official winner.
+Pregame projections use the league's scoring format for Sleeper reception points.
+The championship is stored separately from the regular season and includes the
+two starting lineups, scores, bracket results and any official winner.
 
 Only finalized Weeks 1–14 enter statistics. A week finalizes when Sleeper's
 completion metadata (or week-rollover fallback) indicates completion, or at

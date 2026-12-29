@@ -2,6 +2,7 @@ import express from "express";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
+import { scoringWeek } from "./service.js";
 import { History } from "./history.js";
 import { linkCurrentOwners } from "./identities.js";
 import { applyDisplayNames } from "./names.js";
@@ -32,12 +33,13 @@ export async function createApp({ service, publicBaseUrl = "http://localhost:417
       return res.json(historical);
     }
     if (req.method === "POST" || !service.saved) await service.refresh();
-    const metadata = service.saved?.snapshot.metadata;
-    if (metadata && metadata.currentWeek <= metadata.regularSeasonEnd) await Promise.all([
-      service.nflScoreboard?.refresh(metadata.season, metadata.currentWeek),
-      service.espnFantasy?.refresh(metadata.season, metadata.currentWeek),
-      service.sleeperStats?.refresh(metadata.season, metadata.currentWeek),
-      service.sleeperProjections?.refresh(metadata.season, metadata.currentWeek),
+    const snapshot = service.saved?.snapshot;
+    const week = snapshot && scoringWeek(snapshot);
+    if (week) await Promise.all([
+      service.nflScoreboard?.refresh(snapshot.metadata.season, week),
+      service.espnFantasy?.refresh(snapshot.metadata.season, week),
+      service.sleeperStats?.refresh(snapshot.metadata.season, week),
+      service.sleeperProjections?.refresh(snapshot.metadata.season, week, snapshot.metadata.scoringLabel),
     ]);
     const value = service.dashboard();
     if (!value) return res.status(503).json({ error: "League data is temporarily unavailable. Please try again shortly." });
@@ -72,8 +74,8 @@ export async function createApp({ service, publicBaseUrl = "http://localhost:417
   });
   app.get("/", (req, res) => { res.set("Cache-Control", "no-cache").type("html").send(html); });
   app.get("/vendor/lucide.js", (req, res) => res.sendFile(join(root, "node_modules/lucide/dist/umd/lucide.js")));
-  for (const asset of ["live.js", "live-state.js"]) app.get(`/src/${asset}`, (req, res) => res.sendFile(join(root, "src", asset), { maxAge: 0 }));
-  for (const asset of ["styles.css", "src/app.js", "src/ui.js", "src/owner-icons.js", "src/theme.js", "logo.png", "logo_white.png", "public/favicon.svg", "public/favicon-32.png", "public/apple-touch-icon.png", "public/icon-192.png", "public/icon-512.png", "public/site.webmanifest", "public/og.png", ...Object.values(OWNER_ICONS)]) {
+  for (const asset of ["live.js", "live-state.js", "championship.js"]) app.get(`/src/${asset}`, (req, res) => res.sendFile(join(root, "src", asset), { maxAge: 0 }));
+  for (const asset of ["public/trophy.svg", "public/stadium.svg", "styles.css", "src/app.js", "src/ui.js", "src/owner-icons.js", "src/theme.js", "logo.png", "logo_white.png", "public/favicon.svg", "public/favicon-32.png", "public/apple-touch-icon.png", "public/icon-192.png", "public/icon-512.png", "public/site.webmanifest", "public/og.png", ...Object.values(OWNER_ICONS)]) {
     app.get(`/${asset}`, (req, res) => res.sendFile(join(root, asset), { maxAge: 0 }));
   }
   app.use((req, res) => res.status(404).json({ error: "Not found" }));

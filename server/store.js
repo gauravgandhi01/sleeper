@@ -41,6 +41,16 @@ export function validateSnapshot(snapshot, leagueId) {
     if ((snapshot.currentWeekData.status === "final") !== (m.currentWeek <= m.lastCompletedWeek)) fail();
     if (snapshot.currentWeekData.status === "live" && !snapshot.liveWeek) fail();
   }
+  const game = snapshot.championship;
+  if (game) {
+    if (!Number.isInteger(game.week) || game.week <= m.regularSeasonEnd || game.week > 18
+      || !["awaiting_scoring", "provisional", "final"].includes(game.status)
+      || !Array.isArray(game.entries) || game.entries.length !== 2
+      || game.entries[0].rosterId === game.entries[1].rosterId
+      || game.entries.some((entry) => !ids.has(entry.rosterId) || !Number.isFinite(entry.score))
+      || (game.winnerRosterId != null && !game.entries.some((entry) => entry.rosterId === game.winnerRosterId))
+      || !Array.isArray(game.games)) fail();
+  }
 }
 
 function contentHash(snapshot) {
